@@ -184,6 +184,15 @@ def budget_color(pct: float | None) -> str:
     return "#{:02X}{:02X}{:02X}".format(*(round(c * 255) for c in (red, green, blue)))
 
 
+def average_text(average) -> tuple[str, str]:
+    """(promedio mensual, de dónde sale), a partir de `MonthlyAverage` o None."""
+    if average is None:
+        return "Promedio mensual: aún no hay", "Aparece cuando cierre el primer mes con gastos."
+    months = "1 mes con gastos" if average.meses == 1 else f"{average.meses} meses con gastos"
+    return (f"Promedio mensual: {format_money(average.promedio_cent)}",
+            f"{months[0].upper()}{months[1:]}, sin contar el actual.")
+
+
 def import_message(preview) -> str:
     """Texto de confirmación de una importación (`ImportSummary`)."""
     lines = [f"Entran {preview.nuevos} gastos por {format_money(preview.total_cent)}."]

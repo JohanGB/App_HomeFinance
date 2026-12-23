@@ -8,11 +8,22 @@
 Google Drive only receives a copy when you switch environments or close the app.
 
 **Status:** complete app for Windows and Android from a single codebase (Flet). Windows and sync were
-tested against real Google Drive; Android has not yet been tested on a physical phone.
+tested against real Google Drive. The author ran 0.3 on his phone in December 2026 and it worked; 0.4 has
+not been installed on one yet.
 
 ![Main screen with sample data](docs/principal.png)
 
-*Sample data generated with `tools/demo_web.py`.*
+*Sample data generated with `tools/demo_web.py`. Budget, utilities and extras.*
+
+## Three sections
+
+- **Budget:** everyday expenses, their analysis and the **monthly average** (last 12 closed months, counting
+  only months with expenses).
+- **Utilities:** household bills with month, year and average totals. Not counted in the budget.
+- **Extras:** one-off expenses with an optional person, picked from a drop-down once there are records.
+  Not counted in the budget.
+
+Utilities and extras live in their own table, so no budget query can add them by mistake.
 
 ## MVC architecture
 
@@ -66,7 +77,7 @@ pip install -e ".[dev]"
 python src/main.py           # or double-click MyCents.bat
 flet build apk               # Android build
 python tools/demo_web.py     # UI preview without Google, at http://127.0.0.1:8550
-pytest                       # 214 tests
+pytest                       # 236 tests
 ```
 
 Google Drive setup requires two OAuth clients (desktop + TV/limited-input) placed in `src/secrets/`
@@ -74,8 +85,8 @@ Google Drive setup requires two OAuth clients (desktop + TV/limited-input) place
 
 ## Limitations
 
-The `.db` file is not encrypted yet (the PIN protects the app, not the file); Android untested on a
-phone; Drive API v3 has no conditional upload, so a narrow last-writer-wins race exists (Drive keeps
+The `.db` file is not encrypted yet (the PIN protects the app, not the file); update every device to 0.4, since 0.3
+cannot open a file that 0.4 has migrated; Drive API v3 has no conditional upload, so a narrow last-writer-wins race exists (Drive keeps
 ~30 days of revisions); one open `.db` per device — no concurrent multi-user merge.
 
 ---

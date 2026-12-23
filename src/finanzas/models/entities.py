@@ -112,6 +112,43 @@ class BudgetStatus:
 
 
 @dataclass(frozen=True)
+class MonthlyAverage:
+    """Promedio de los meses ya cerrados que tienen gastos. El mes en curso no entra."""
+
+    promedio_cent: int
+    meses: int
+
+
+@dataclass(frozen=True)
+class OffBudgetInput:
+    """Gasto que no cuenta en el presupuesto. `persona` solo aplica a los extras."""
+
+    total: Decimal | int | str
+    concepto: str
+    ocurrido_en: date | datetime | str | None = None
+    persona: str | None = None
+    nota: str | None = None
+
+
+@dataclass(frozen=True)
+class OffBudgetExpense:
+    id: int
+    tipo: str
+    concepto: str
+    persona: str | None
+    total_cent: int
+    ocurrido_en: str
+    nota: str | None
+
+
+@dataclass(frozen=True)
+class OffBudgetSummary:
+    mes_cent: int
+    anio_cent: int
+    promedio: MonthlyAverage | None
+
+
+@dataclass(frozen=True)
 class ScatterPoint:
     """Una o varias transacciones del mismo día con monto casi igual."""
 
