@@ -14,8 +14,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from ..models.entities import BudgetStatus, Expense, ExpenseInput, Total
+from ..models.entities import (
+    BudgetStatus,
+    Expense,
+    ExpenseInput,
+    MonthlyAverage,
+    OffBudgetExpense,
+    OffBudgetInput,
+    OffBudgetSummary,
+    Total,
+)
 from ..models.importing import ImportRow, ImportSummary, parse_csv
+from ..models.off_budget import EXTRA, OffBudgetRepository
 from ..models.repository import OTROS
 from ..models.security import EditSession
 from ..services import drive_auth
@@ -33,6 +43,7 @@ from ..services.sync_engine import (
     SyncStatus,
     default_data_dir,
 )
+from .formatting import current_month
 
 PAGE_SIZE = 30
 
@@ -76,6 +87,20 @@ class Dashboard:
     budget: BudgetStatus
     expenses: list[Expense]
     has_more: bool
+    average: MonthlyAverage | None = None
+
+
+@dataclass(frozen=True)
+class OffBudgetBoard:
+    """Pantalla de servicios públicos o de extras: nada de esto toca el presupuesto."""
+
+    generation: int
+    tipo: str
+    mes: str
+    summary: OffBudgetSummary
+    expenses: list[OffBudgetExpense]
+    totals: list[Total]
+    others: list[Total] = field(default_factory=list)
 
 
 # Vistas de la tarjeta de análisis: (clave, texto del selector).
@@ -276,7 +301,35 @@ class AppController:
             budget=env.repo.budget_status(mes),
             expenses=expenses[:limit],
             has_more=len(expenses) > limit,
+            average=env.repo.monthly_average(current_month()),
         )
+
+    # ------------------------------------------------- fuera del presupuesto
+    def _off_budget(self) -> OffBudgetRepository:
+        return OffBudgetRepository(self._require_env().db)
+
+    def off_budget_board(self, tipo: str, mes: str, scope: str = "mes") -> OffBudgetBoard:
+        """Los servicios se agrupan por servicio y los extras por persona."""
+        env, repo = self._require_env(), self._off_budget()
+        dimension = "persona" if tipo == EXTRA else "concepto"
+        period = mes[:4] if scope == "anio" else mes
+        shown, others = split_top(repo.totals_by(tipo, dimension, period))
+        return OffBudgetBoard(env.generation, tipo, mes, repo.summary(tipo, mes, current_month()),
+                              repo.list(tipo, mes), shown, others)
+
+    def off_budget_options(self, tipo: str) -> tuple[list[str], list[str]]:
+        """(conceptos más usados, personas ya registradas)."""
+        repo = self._off_budget()
+        return repo.concepts(tipo), repo.people() if tipo == EXTRA else []
+
+    def add_off_budget(self, tipo: str, data: OffBudgetInput) -> int:
+        return self._off_budget().add(tipo, data, self.session)
+
+    def update_off_budget(self, aparte_id: int, data: OffBudgetInput) -> None:
+        self._off_budget().update(aparte_id, data, self.session)
+
+    def delete_off_budget(self, aparte_id: int) -> None:
+        self._off_budget().delete(aparte_id, self.session)
 
     def analysis(self, view: str, mes: str, scope: str = "mes") -> Analysis:
         """`scope` aplica a las barras: el mes elegido o todo su año."""

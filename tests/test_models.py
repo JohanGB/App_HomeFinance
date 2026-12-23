@@ -390,7 +390,7 @@ def test_v1_file_migrates_and_keeps_data(tmp_path):
     make_v1(path)
     db = Database.open(path)
     with db.read() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     repo = Repository(db)

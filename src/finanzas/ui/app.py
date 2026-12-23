@@ -17,15 +17,18 @@ import flet_charts as fch
 
 from ..models.database import DatabaseError
 from ..models.entities import Expense, ExpenseInput, ItemInput, ValidationError
+from ..models.off_budget import EXTRA, SERVICIO
 from ..models.repository import OTROS
 from ..services.drive_auth import AuthError, AuthOfflineError, MissingClientSecret
 from ..services.drive_gateway import DriveError, OfflineError, RemoteFile
 from ..services.sync_engine import Resolution, SyncResult, SyncStatus
 from . import formatting as fmt
 from .controller import ANALYSIS_VIEWS, PAGE_SIZE, Analysis, AppController, describe_sync
+from .off_budget import OffBudgetSection
 
 EXPECTED_ERRORS = (ValidationError, DatabaseError, DriveError, AuthError, ValueError)
 SEED = ft.Colors.TEAL
+PRESUPUESTO = "presupuesto"
 
 
 class FinanzasApp:
@@ -60,6 +63,15 @@ class FinanzasApp:
             selected=[self.scope], show_selected_icon=False, visible=False,
             on_change=self.on_scope_change,
         )
+        self.section = PRESUPUESTO
+        self.section_button = ft.SegmentedButton(
+            segments=[ft.Segment(value=PRESUPUESTO, label=ft.Text("Presupuesto")),
+                      ft.Segment(value=SERVICIO, label=ft.Text("Servicios")),
+                      ft.Segment(value=EXTRA, label=ft.Text("Extras"))],
+            selected=[self.section], show_selected_icon=False, on_change=self.on_section_change,
+        )
+        self.section_box = ft.Column(spacing=0)
+        self.off_budget = OffBudgetSection(self)
         self.list_box = ft.Column(spacing=0)
         self.more_button = ft.TextButton("Ver más", on_click=self.on_more, visible=False)
 
@@ -275,27 +287,57 @@ class FinanzasApp:
                 self.busy,
                 ft.Container(self.env_dropdown, padding=ft.Padding.only(left=16, right=16, top=12)),
                 month_row,
-                self.card(self.budget_box),
-                self.card(ft.Column(
-                    [
-                        ft.Text("Análisis", weight=ft.FontWeight.W_600),
-                        ft.Row([self.view_dropdown]),
-                        ft.Row([self.analysis_title, self.scope_button],
-                               alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-                        self.chart_box,
-                    ],
-                    spacing=8,
-                )),
-                ft.Container(ft.Text("Movimientos", weight=ft.FontWeight.W_600),
-                             padding=ft.Padding.only(left=20, top=8)),
-                self.list_box,
-                ft.Container(self.more_button, align=ft.Alignment.CENTER),
+                ft.Container(self.section_button, align=ft.Alignment.CENTER,
+                             padding=ft.Padding.only(bottom=8)),
+                self.section_box,
                 ft.Container(height=88),
             ],
             expand=True,
         )
+        self.fill_section()
         self.page.controls.clear()
         self.page.add(ft.SafeArea(body, expand=True))
+        self.page.update()
+
+    def fill_section(self) -> None:
+        self.section_button.selected = [self.section]
+        if self.section != PRESUPUESTO:
+            self.section_box.controls = self.off_budget.controls
+            return
+        self.section_box.controls = [
+            self.card(self.budget_box),
+            self.card(ft.Column(
+                [
+                    ft.Text("Análisis", weight=ft.FontWeight.W_600),
+                    ft.Row([self.view_dropdown]),
+                    ft.Row([self.analysis_title, self.scope_button],
+                           alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                    self.chart_box,
+                ],
+                spacing=8,
+            )),
+            ft.Container(ft.Text("Movimientos", weight=ft.FontWeight.W_600),
+                         padding=ft.Padding.only(left=20, top=8)),
+            self.list_box,
+            ft.Container(self.more_button, align=ft.Alignment.CENTER),
+        ]
+
+    async def on_section_change(self, e) -> None:
+        self.section = (e.control.selected or [PRESUPUESTO])[0]
+        self.fill_section()
+        await self.refresh()
+
+    async def refresh_off_budget(self, env) -> None:
+        request = (env.generation, self.section, self.mes, self.off_budget.scope)
+        ok, board = await self.call(self.ctrl.off_budget_board, *request[1:])
+        current = self.ctrl.env
+        if not ok or current is None or request != (
+            current.generation, self.section, self.mes, self.off_budget.scope
+        ):
+            return  # el usuario cambió algo mientras se calculaba
+        self.month_text.value = fmt.month_label(self.mes)
+        self.off_budget.render(board)
+        self.update_status_icons()
         self.page.update()
 
     @staticmethod
@@ -309,12 +351,16 @@ class FinanzasApp:
         env = self.ctrl.env
         if env is None:
             return
+        if self.section != PRESUPUESTO:
+            await self.refresh_off_budget(env)
+            return
         generation = env.generation
         ok, board = await self.call(self.ctrl.dashboard, self.mes, self.limit)
-        if not ok or self.ctrl.env is None or board.generation != generation or board.mes != self.mes:
-            return  # llegó tarde: el usuario ya cambió de entorno o de mes
+        if (not ok or self.ctrl.env is None or board.generation != generation
+                or board.mes != self.mes or self.section != PRESUPUESTO):
+            return  # llegó tarde: el usuario ya cambió de entorno, de mes o de sección
         self.month_text.value = fmt.month_label(self.mes)
-        self.render_budget(board.budget)
+        self.render_budget(board.budget, board.average)
         self.render_list(board.expenses)
         self.more_button.visible = board.has_more
         self.update_status_icons()
@@ -342,7 +388,14 @@ class FinanzasApp:
         await self.refresh_analysis()
 
     # ------------------------------------------------------------- presupuesto
-    def render_budget(self, status) -> None:
+    @staticmethod
+    def average_line(average) -> ft.Control:
+        value, detail = fmt.average_text(average)
+        return ft.Column([ft.Text(value), ft.Text(detail, size=12, color=ft.Colors.ON_SURFACE_VARIANT)],
+                         spacing=0)
+
+    def render_budget(self, status, average) -> None:
+        average_line = self.average_line(average)
         pct = status.porcentaje
         color = fmt.budget_color(pct)
         header = ft.Row(
@@ -356,6 +409,7 @@ class FinanzasApp:
                 header,
                 ft.Text(f"Gastado: {fmt.format_money(status.gastado_cent)}", size=20),
                 ft.Text("Sin presupuesto para este mes.", color=ft.Colors.ON_SURFACE_VARIANT),
+                average_line,
             ]
             return
         self.budget_box.controls = [
@@ -374,6 +428,7 @@ class FinanzasApp:
                     ft.Text(f"{pct:.0f} %", weight=ft.FontWeight.BOLD, color=color),
                 ]
             ),
+            average_line,
         ]
 
     # ---------------------------------------------------------------- análisis
@@ -563,7 +618,11 @@ class FinanzasApp:
 
     # ============================================================ formularios
     async def on_add(self, e) -> None:
-        await self.expense_form()
+        """El botón + registra en la sección que está abierta."""
+        if self.section == PRESUPUESTO:
+            await self.expense_form()
+        else:
+            await self.off_budget.form(self.section)
 
     async def on_expense_click(self, e) -> None:
         ok, expense = await self.call(self.ctrl.get_expense, e.control.data)

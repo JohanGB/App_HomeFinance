@@ -19,7 +19,8 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 
 import flet as ft  # noqa: E402
 
-from finanzas.models.entities import ExpenseInput, ItemInput  # noqa: E402
+from finanzas.models.entities import ExpenseInput, ItemInput, OffBudgetInput  # noqa: E402
+from finanzas.models.off_budget import EXTRA, SERVICIO  # noqa: E402
 from finanzas.ui.app import FinanzasApp  # noqa: E402
 from finanzas.ui.controller import AppController  # noqa: E402
 from test_sync import FakeDrive  # noqa: E402
@@ -57,6 +58,21 @@ def seeded_controller(pct_target: float) -> AppController:
                 ocurrido_en=date(month.year, month.month, rng.randint(1, last_day)),
                 items=items, categoria=PLACES[place] if rng.random() < 0.9 else None))
             spent += amount
+    for back in range(4):
+        index = today.year * 12 + today.month - 1 - back
+        year, month = index // 12, index % 12 + 1
+        for name, base, day in (("Energía", 142_000, 5), ("Agua", 88_000, 9), ("Gas", 41_000, 12),
+                                ("Internet", 95_000, 15)):
+            when = date(year, month, min(day, today.day) if back == 0 else day)
+            total = base if name == "Internet" else base + rng.randint(-9, 9) * 1_000
+            ctrl.add_off_budget(SERVICIO, OffBudgetInput(str(total), name, ocurrido_en=when))
+    for total, what, who, note in (("180000", "Regalo de cumpleaños", "Ana", None),
+                                   ("96000", "Taxi al aeropuerto", "Luis", "ida y vuelta"),
+                                   ("65000", "Arreglo de la bicicleta", "Ana", None),
+                                   ("40000", "Rifa del colegio", None, None)):
+        ctrl.add_off_budget(EXTRA, OffBudgetInput(
+            total, what, ocurrido_en=date(today.year, today.month, rng.randint(1, today.day)),
+            persona=who, nota=note))
     ctrl.set_budget(f"{previous:%Y-%m}", "2500000")
     ctrl.lock_editing()
     ctrl.engine.close_active()

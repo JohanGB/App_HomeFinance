@@ -13,6 +13,7 @@ from .entities import (
     Expense,
     ExpenseInput,
     Item,
+    MonthlyAverage,
     ScatterPoint,
     Total,
     ValidationError,
@@ -82,6 +83,32 @@ def period_range(period: str) -> dict[str, str]:
     return month_range(period)
 
 
+AVERAGE_WINDOW = 12  # meses cerrados que entran en el promedio
+
+
+def closed_months_range(mes_actual: str) -> dict[str, str]:
+    """Los doce meses anteriores al actual, sin incluirlo."""
+    year, month = map(int, _check_month(mes_actual).split("-"))
+    first = year * 12 + (month - 1) - AVERAGE_WINDOW
+    return {
+        "desde": f"{first // 12:04d}-{first % 12 + 1:02d}-01T00:00:00",
+        "hasta": f"{year:04d}-{month:02d}-01T00:00:00",
+    }
+
+
+def average_of(total_cent: int | None, meses: int) -> MonthlyAverage | None:
+    """Redondea al peso: un promedio con centavos no dice nada más."""
+    if not meses:
+        return None
+    return MonthlyAverage(round((total_cent or 0) / meses / 100) * 100, meses)
+
+
+_AVERAGE_SQL = """
+SELECT SUM(total_cent) AS total_cent, COUNT(DISTINCT substr(ocurrido_en, 1, 7)) AS meses
+  FROM gasto
+ WHERE ocurrido_en >= :desde AND ocurrido_en < :hasta
+"""
+
 # Totales diarios y mensuales: agrupan por un trozo de la fecha del índice.
 _DAILY_SQL = """
 SELECT CAST(substr(ocurrido_en, 9, 2) AS INTEGER) AS clave,
@@ -134,6 +161,16 @@ class Repository:
                 (mes,),
             ).fetchone()
         return BudgetStatus(mes, gastado, row["monto_cent"] if row else None)
+
+    def monthly_average(self, mes_actual: str) -> MonthlyAverage | None:
+        """Promedio de los últimos doce meses cerrados, contando solo los que tienen gastos.
+
+        Un mes sin registros casi siempre es un mes en que no se usó la app: contarlo
+        como cero bajaría el promedio sin que se hubiera gastado menos.
+        """
+        with self.db.read() as conn:
+            row = conn.execute(_AVERAGE_SQL, closed_months_range(mes_actual)).fetchone()
+        return average_of(row["total_cent"], row["meses"])
 
     def scatter_points(self, mes: str) -> list[ScatterPoint]:
         with self.db.read() as conn:

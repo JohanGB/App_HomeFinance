@@ -8,12 +8,28 @@ Finanzas personales local-first. Cada entorno es un archivo SQLite que vive en t
 equipo; Google Drive solo recibe una copia al cambiar de entorno o al cerrar la app.
 
 **Estado:** app completa para Windows y Android con una sola base de código (Flet).
-Windows y la sincronización se probaron contra Google Drive real; Android todavía no se
-ha probado en un teléfono.
+Windows y la sincronización se probaron contra Google Drive real. El autor probó la 0.3 en
+su celular en diciembre de 2026 y le funcionó bien; la 0.4 todavía no se ha instalado en uno.
 
 ![Pantalla principal con datos de ejemplo](docs/principal.png)
 
-*Datos de ejemplo generados con `tools/demo_web.py`.*
+*Datos de ejemplo generados con `tools/demo_web.py`. Presupuesto, servicios y extras.*
+
+## Tres secciones
+
+| Sección | Qué registra | ¿Cuenta en el presupuesto? |
+| --- | --- | --- |
+| **Presupuesto** | Los gastos del día a día, con su análisis y el **promedio mensual** | Sí |
+| **Servicios** | Las facturas de servicios públicos del hogar, con total del mes, del año, promedio y reparto por servicio | No |
+| **Extras** | Gastos por fuera, con la persona que los hizo (opcional) y reparto por persona | No |
+
+- **Promedio mensual:** usa los últimos 12 meses cerrados y divide entre los que tienen gastos. El mes en
+  curso no entra, porque está incompleto. Un mes sin registros tampoco, porque lo normal es que no se
+  haya usado la app; si de verdad no gastaste nada ese mes, el promedio sale más alto que el real.
+- **Persona:** la primera vez se escribe; después aparece una lista con las personas ya registradas y la
+  opción «Otra persona…». Los nombres se agrupan sin tildes ni mayúsculas.
+- El botón **+** registra en la sección abierta. Registrar no pide PIN; editar y borrar, sí.
+- Lo importado desde un CSV entra siempre en Presupuesto.
 
 ## Arquitectura MVC
 
@@ -27,9 +43,10 @@ mycents/
 │   └── finanzas/
 │       ├── models/             MODELO · no conoce la interfaz ni Drive
 │       │   ├── schema.sql          DDL v1
-│       │   ├── migrations/         v2: categoría e índice de análisis
+│       │   ├── migrations/         v2: categoría e índice de análisis · v3: servicios y extras
 │       │   ├── database.py    ★    Conexiones, lectura ro, transacciones, snapshot
 │       │   ├── repository.py  ★    Gastos, presupuesto y consultas agregadas
+│       │   ├── off_budget.py  ★    Servicios y extras, en su propia tabla
 │       │   ├── security.py    ★    bcrypt, sesión de edición y bloqueo por intentos
 │       │   └── entities.py         Dinero, fechas y objetos de dominio
 │       ├── services/           MODELO · mundo exterior
@@ -40,7 +57,8 @@ mycents/
 │       └── ui/
 │           ├── controller.py  ★    CONTROLADOR · sin Flet, probado aparte
 │           ├── formatting.py       Pesos colombianos, meses y color del presupuesto
-│           └── app.py              VISTA · pantallas y diálogos en Flet
+│           ├── app.py              VISTA · pantallas y diálogos en Flet
+│           └── off_budget.py       VISTA · secciones Servicios y Extras
 ├── tests/                      Modelo, sincronización, OAuth y controlador
 └── tools/                      Benchmark, prueba con Drive real y demo web
 ```
@@ -90,6 +108,10 @@ Las barras muestran las 7 primeras y suman el resto en "Otros"; al tocar esa bar
 su detalle. "Por producto" solo cuenta
 lo registrado como ítems. Los nombres se agrupan sin tildes ni mayúsculas ("Café" y "cafe"
 son lo mismo).
+
+**Servicios y extras en otra tabla, no con una marca en `gasto`.** Con una marca, cada
+consulta del presupuesto y de los análisis tendría que acordarse de filtrarla. En `aparte`
+no pueden colarse, y una prueba compara todas las vistas antes y después de registrarlos.
 
 **Migraciones por archivo.** `schema.sql` es la v1 y cada versión siguiente es un `.sql`
 en `migrations/`, aplicado en su propia transacción. Una base creada hoy y una v1
@@ -181,7 +203,6 @@ columnas `fecha` (AAAA-MM-DD), `lugar`, `total` y `referencia`, más `categoria`
 - Antes de escribir muestra cuántos gastos entran y por cuánto, y avisa si alguno coincide en fecha y valor
   con uno ya registrado. Pide el PIN y entra todo o nada.
 - Importar otra vez el mismo archivo no duplica: cada `referencia` se recuerda, incluso si el gasto se borra.
-- El esquema de la base no cambió, así que una versión anterior de la app abre el mismo archivo.
 
 ## Resultados medidos
 
@@ -213,9 +234,10 @@ ocuparían unos 2 MB, que es lo que se sube en cada sincronización.
   OAuth, el token guardado en el Administrador de credenciales, la carpeta propia, la
   subida, la descarga entre dos carpetas locales y el selector de Google. Faltan un
   segundo PC físico y un conflicto real.
-- **Android sin probar en un teléfono.** La interfaz se revisó en modo web con
-  capturas, y el flujo de dispositivo con respuestas simuladas. El APK
-  ya compila en la CI, pero no se ha instalado. Queda por confirmar que Google acepte el cliente de TV y que ese cliente vea los archivos
+- **Actualiza todos los equipos a la 0.4.** Al abrir un entorno, la 0.4 lo pasa al esquema v3 y la
+  0.3 ya no lo abre: avisa que hay que actualizar y no toca el archivo.
+- **Android, probado sin detalle.** El autor usó la 0.3 en su celular y le funcionó, pero no quedó
+  registro de qué pasos cubrió. Queda por confirmar que el cliente de TV de Google vea los archivos
   creados desde Windows. Google asocia `drive.file` a la aplicación, por lo que se espera
   que sí, pero no está comprobado. Si no los ve, `FINANZAS_AUTH=device` hace que Windows
   use el mismo cliente.
@@ -245,5 +267,5 @@ pip install -e ".[dev]"
 pytest
 ```
 
-214 pruebas en Python 3.13 con SQLite 3.53 (la capa de datos también en 3.10). La CI las corre en Ubuntu y
+236 pruebas en Python 3.13 con SQLite 3.53 (la capa de datos también en 3.10). La CI las corre en Ubuntu y
 en Windows, donde se omite una.

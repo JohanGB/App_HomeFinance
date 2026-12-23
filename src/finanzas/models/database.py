@@ -17,9 +17,9 @@ from importlib import resources
 from pathlib import Path
 from typing import Iterator, Protocol
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 # Cada salto de versión es un archivo SQL. El esquema base (schema.sql) es la v1.
-MIGRATIONS = {2: "002_categoria.sql"}
+MIGRATIONS = {2: "002_categoria.sql", 3: "003_aparte.sql"}
 MIN_SQLITE = (3, 24, 0)
 BUSY_TIMEOUT_MS = 5_000
 
