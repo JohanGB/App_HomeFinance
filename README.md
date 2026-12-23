@@ -166,8 +166,22 @@ flet build apk
 El APK queda en `build\apk\`. Se copia al teléfono y se instala permitiendo apps de
 origen desconocido.
 
+También lo compila GitHub en cada cambio: pestaña *Actions*, flujo `apk`, artefacto `MyCents-apk`. Ese
+APK no lleva credenciales de Google (no están en el repositorio), así que no sincroniza con Drive.
+
 **Sin Google**, para revisar la interfaz: `python tools/demo_web.py` y abrir
 `http://127.0.0.1:8550`.
+
+## Importar gastos
+
+El menú *Importar gastos (CSV)* recibe el archivo `mycents.csv` que produce
+[Billive](https://github.com/JohanGB/billive) a partir de facturas y extractos, o cualquier CSV en UTF-8 con las
+columnas `fecha` (AAAA-MM-DD), `lugar`, `total` y `referencia`, más `categoria` y `nota` si se quieren.
+
+- Antes de escribir muestra cuántos gastos entran y por cuánto, y avisa si alguno coincide en fecha y valor
+  con uno ya registrado. Pide el PIN y entra todo o nada.
+- Importar otra vez el mismo archivo no duplica: cada `referencia` se recuerda, incluso si el gasto se borra.
+- El esquema de la base no cambió, así que una versión anterior de la app abre el mismo archivo.
 
 ## Resultados medidos
 
@@ -200,8 +214,8 @@ ocuparían unos 2 MB, que es lo que se sube en cada sincronización.
   subida, la descarga entre dos carpetas locales y el selector de Google. Faltan un
   segundo PC físico y un conflicto real.
 - **Android sin probar en un teléfono.** La interfaz se revisó en modo web con
-  capturas, y el flujo de dispositivo con respuestas simuladas. Queda por confirmar que
-  el APK compile, que Google acepte el cliente de TV y que ese cliente vea los archivos
+  capturas, y el flujo de dispositivo con respuestas simuladas. El APK
+  ya compila en la CI, pero no se ha instalado. Queda por confirmar que Google acepte el cliente de TV y que ese cliente vea los archivos
   creados desde Windows. Google asocia `drive.file` a la aplicación, por lo que se espera
   que sí, pero no está comprobado. Si no los ve, `FINANZAS_AUTH=device` hace que Windows
   use el mismo cliente.
@@ -231,4 +245,5 @@ pip install -e ".[dev]"
 pytest
 ```
 
-195 pruebas en Python 3.13 con SQLite 3.53 (la capa de datos también en 3.10).
+214 pruebas en Python 3.13 con SQLite 3.53 (la capa de datos también en 3.10). La CI las corre en Ubuntu y
+en Windows, donde se omite una.

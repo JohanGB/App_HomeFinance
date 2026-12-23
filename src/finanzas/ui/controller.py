@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..models.entities import BudgetStatus, Expense, ExpenseInput, Total
+from ..models.importing import ImportRow, ImportSummary, parse_csv
 from ..models.repository import OTROS
 from ..models.security import EditSession
 from ..services import drive_auth
@@ -298,6 +299,14 @@ class AppController:
 
     def add_expense(self, data: ExpenseInput) -> int:
         return self._require_env().repo.add_expense(data, self.session)
+
+    def preview_import(self, content: bytes) -> tuple[list[ImportRow], ImportSummary]:
+        env = self._require_env()
+        rows = parse_csv(content)
+        return rows, env.repo.preview_import(rows)
+
+    def import_expenses(self, rows: list[ImportRow]) -> ImportSummary:
+        return self._require_env().repo.import_expenses(rows, self.session)
 
     def update_expense(self, gasto_id: int, data: ExpenseInput) -> None:
         self._require_env().repo.update_expense(gasto_id, data, self.session)

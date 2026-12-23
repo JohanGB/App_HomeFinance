@@ -66,7 +66,7 @@ pip install -e ".[dev]"
 python src/main.py           # or double-click MyCents.bat
 flet build apk               # Android build
 python tools/demo_web.py     # UI preview without Google, at http://127.0.0.1:8550
-pytest                       # 195 tests
+pytest                       # 214 tests
 ```
 
 Google Drive setup requires two OAuth clients (desktop + TV/limited-input) placed in `src/secrets/`
