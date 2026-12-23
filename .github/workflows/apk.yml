@@ -1,0 +1,22 @@
+name: apk
+# Compila el APK de Android (sin credenciales de Google: `src/secrets/` no está en git).
+on:
+  workflow_dispatch:
+  push:
+    paths: ["pyproject.toml", "src/**", ".github/workflows/apk.yml"]
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --upgrade pip && pip install "flet[all]==1.0.5"
+      - run: flet build apk --yes --verbose
+        env:
+          PYTHONIOENCODING: utf-8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyCents-apk
+          path: build/apk/*.apk
