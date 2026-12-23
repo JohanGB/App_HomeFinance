@@ -182,3 +182,14 @@ def budget_color(pct: float | None) -> str:
         return "#8A8F98"
     red, green, blue = colorsys.hls_to_rgb(budget_hue(pct) / 360, 0.45, 0.72)
     return "#{:02X}{:02X}{:02X}".format(*(round(c * 255) for c in (red, green, blue)))
+
+
+def import_message(preview) -> str:
+    """Texto de confirmación de una importación (`ImportSummary`)."""
+    lines = [f"Entran {preview.nuevos} gastos por {format_money(preview.total_cent)}."]
+    if preview.repetidos:
+        lines.append(f"{preview.repetidos} ya estaban importados y se omiten.")
+    if preview.parecidos:
+        lines.append(f"Ojo: {preview.parecidos} coinciden en fecha y valor con un gasto ya "
+                     "registrado. Si los anotaste a mano, quedarían dos veces.")
+    return "\n\n".join(lines)

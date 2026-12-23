@@ -246,6 +246,8 @@ class FinanzasApp:
                     items=[
                         ft.PopupMenuItem(content="Nuevo entorno", icon=ft.Icons.CREATE_NEW_FOLDER,
                                          on_click=self.on_new_env),
+                        ft.PopupMenuItem(content="Importar gastos (CSV)", icon=ft.Icons.UPLOAD_FILE,
+                                         on_click=self.on_import),
                         ft.PopupMenuItem(content="Cambiar PIN", icon=ft.Icons.PASSWORD,
                                          on_click=self.on_change_pin),
                         ft.PopupMenuItem(
@@ -853,6 +855,29 @@ class FinanzasApp:
             )
         )
         if await done:
+            await self.refresh()
+
+    async def on_import(self, e) -> None:
+        """CSV de Billive: muestra qué entraría y solo escribe si se confirma."""
+        files = await ft.FilePicker().pick_files(
+            dialog_title="CSV de gastos", file_type=ft.FilePickerFileType.CUSTOM,
+            allowed_extensions=["csv"], with_data=True)
+        if not files:
+            return
+        ok, result = await self.call(self.ctrl.preview_import, files[0].bytes or b"")
+        if not ok:
+            return
+        rows, preview = result
+        if not preview.nuevos:
+            self.toast(f"Nada nuevo: {preview.repetidos} ya estaban importados")
+            return
+        if not await self.confirm("Importar gastos", fmt.import_message(preview)):
+            return
+        if not await self.ensure_unlocked():
+            return
+        ok, done = await self.call(self.ctrl.import_expenses, rows)
+        if ok:
+            self.toast(f"Gastos importados: {done.nuevos}")
             await self.refresh()
 
     # =================================================================== PIN

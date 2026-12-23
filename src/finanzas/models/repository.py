@@ -19,12 +19,14 @@ from .entities import (
     normalize_timestamp,
     to_cents,
 )
+from .importing import ImportRow, ImportSummary
 
 _MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
 _YEAR = re.compile(r"[0-9]{4}")
 DIMENSIONS = ("categoria", "lugar", "producto")
 SIN_CATEGORIA = "Sin categoría"
 OTROS = "Otros"
+IMPORTED = "importado:"  # prefijo en `meta` de cada referencia ya importada
 
 # Agrupa por día y por los tres primeros dígitos del monto. Dos compras de
 # $12.340 y $12.380 el mismo día salen como un punto de 2 transacciones. Es una
@@ -247,18 +249,39 @@ class Repository:
         self, data: ExpenseInput, session: WriteAuthorization | None = None
     ) -> int:
         clean = self._validate(data)
-        now = now_local()
         with self.db.capture(session) as conn:
-            cursor = conn.execute(
-                "INSERT INTO gasto (lugar_id, categoria_id, total_cent, ocurrido_en, nota, "
-                "creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (self._place_id(conn, clean["lugar"]),
-                 self._category_id(conn, clean["categoria"]), clean["total_cent"],
-                 clean["ocurrido_en"], clean["nota"], now, now),
-            )
-            gasto_id = int(cursor.lastrowid)
-            self._insert_items(conn, gasto_id, clean["items"])
-        return gasto_id
+            return self._insert_expense(conn, clean, now_local())
+
+    def preview_import(self, rows: Sequence[ImportRow]) -> ImportSummary:
+        """Qué pasaría al importar, sin escribir nada."""
+        clean = self._validate_import(rows)
+        with self.db.read() as conn:
+            pending = self._pending(conn, clean)
+            similar = sum(
+                conn.execute("SELECT 1 FROM gasto WHERE substr(ocurrido_en, 1, 10) = ? "
+                             "AND total_cent = ? LIMIT 1",
+                             (c["ocurrido_en"][:10], c["total_cent"])).fetchone() is not None
+                for _, c in pending)
+        return self._summary(clean, pending, similar)
+
+    def import_expenses(
+        self, rows: Sequence[ImportRow], session: WriteAuthorization
+    ) -> ImportSummary:
+        """Todo o nada. Pide sesión de edición porque escribe muchos gastos de una vez.
+
+        La referencia queda en `meta` y no en el gasto: el esquema no cambia, así que una
+        versión anterior de la app sigue abriendo el archivo, y un gasto importado que se
+        borre no vuelve a aparecer en la siguiente importación.
+        """
+        clean = self._validate_import(rows)
+        now = now_local()
+        with self.db.write(session) as conn:
+            pending = self._pending(conn, clean)
+            for reference, data in pending:
+                gasto_id = self._insert_expense(conn, data, now)
+                conn.execute("INSERT INTO meta (clave, valor) VALUES (?, ?)",
+                             (IMPORTED + reference, str(gasto_id)))
+        return self._summary(clean, pending)
 
     def update_expense(
         self, gasto_id: int, data: ExpenseInput, session: WriteAuthorization
@@ -299,6 +322,35 @@ class Repository:
             )
 
     # ----------------------------------------------------------------- apoyo
+    def _validate_import(self, rows: Sequence[ImportRow]) -> list[tuple[str, dict]]:
+        clean = [(row.referencia, self._validate(row.data)) for row in rows]
+        if len({reference for reference, _ in clean}) != len(clean):
+            raise ValidationError("Hay referencias repetidas.")
+        return clean
+
+    @staticmethod
+    def _pending(conn: sqlite3.Connection, clean: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+        done = {r["clave"] for r in conn.execute(
+            "SELECT clave FROM meta WHERE substr(clave, 1, ?) = ?", (len(IMPORTED), IMPORTED))}
+        return [(reference, data) for reference, data in clean if IMPORTED + reference not in done]
+
+    @staticmethod
+    def _summary(clean: list, pending: list, similar: int = 0) -> ImportSummary:
+        return ImportSummary(len(pending), len(clean) - len(pending),
+                             sum(data["total_cent"] for _, data in pending), similar)
+
+    def _insert_expense(self, conn: sqlite3.Connection, clean: dict, now: str) -> int:
+        cursor = conn.execute(
+            "INSERT INTO gasto (lugar_id, categoria_id, total_cent, ocurrido_en, nota, "
+            "creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (self._place_id(conn, clean["lugar"]),
+             self._category_id(conn, clean["categoria"]), clean["total_cent"],
+             clean["ocurrido_en"], clean["nota"], now, now),
+        )
+        gasto_id = int(cursor.lastrowid)
+        self._insert_items(conn, gasto_id, clean["items"])
+        return gasto_id
+
     @staticmethod
     def _validate(data: ExpenseInput) -> dict:
         lugar = " ".join((data.lugar or "").split())
