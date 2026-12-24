@@ -4,6 +4,8 @@
 
 ![pruebas](https://github.com/JohanGB/App_HomeFinance/actions/workflows/pruebas.yml/badge.svg) ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB) ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 
+[![La historia del proyecto: qué es, cómo funciona y a qué se llegó](docs/historia.png)](https://johangb.github.io/proyectos/mycents.html)
+
 Finanzas personales local-first. Cada entorno es un archivo SQLite que vive en tu
 equipo; Google Drive solo recibe una copia al cambiar de entorno o al cerrar la app.
 
