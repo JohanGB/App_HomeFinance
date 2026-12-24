@@ -19,13 +19,15 @@ su celular en diciembre de 2026 y le funcionó bien; la 0.4 todavía no se ha in
 
 | Sección | Qué registra | ¿Cuenta en el presupuesto? |
 | --- | --- | --- |
-| **Presupuesto** | Los gastos del día a día, con su análisis y el **promedio mensual** | Sí |
+| **Presupuesto** | Los gastos del día a día, con su análisis y las **estadísticas del mes** | Sí |
 | **Servicios** | Las facturas de servicios públicos del hogar, con total del mes, del año, promedio y reparto por servicio | No |
 | **Extras** | Gastos por fuera, con la persona que los hizo (opcional) y reparto por persona | No |
 
-- **Promedio mensual:** usa los últimos 12 meses cerrados y divide entre los que tienen gastos. El mes en
+- **Promedio mensual de Servicios:** usa los últimos 12 meses cerrados y divide entre los que tienen gastos. El mes en
   curso no entra, porque está incompleto. Un mes sin registros tampoco, porque lo normal es que no se
   haya usado la app; si de verdad no gastaste nada ese mes, el promedio sale más alto que el real.
+- **Estadísticas:** la tarjeta de Presupuesto usa solo el mes elegido: promedio por día, gasto por compra,
+  cambio frente al mes anterior y compra más alta. En el mes en curso cuenta hasta hoy y compara con los mismos días del mes anterior.
 - **Persona:** la primera vez se escribe; después aparece una lista con las personas ya registradas y la
   opción «Otra persona…». Los nombres se agrupan sin tildes ni mayúsculas.
 - El botón **+** registra en la sección abierta. Registrar no pide PIN; editar y borrar, sí.
@@ -267,5 +269,5 @@ pip install -e ".[dev]"
 pytest
 ```
 
-236 pruebas en Python 3.13 con SQLite 3.53 (la capa de datos también en 3.10). La CI las corre en Ubuntu y
+245 pruebas en Python 3.13 con SQLite 3.53 (la capa de datos también en 3.10). La CI las corre en Ubuntu y
 en Windows, donde se omite una.

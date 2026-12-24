@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import threading
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
@@ -18,7 +19,7 @@ from ..models.entities import (
     BudgetStatus,
     Expense,
     ExpenseInput,
-    MonthlyAverage,
+    MonthStats,
     OffBudgetExpense,
     OffBudgetInput,
     OffBudgetSummary,
@@ -87,7 +88,7 @@ class Dashboard:
     budget: BudgetStatus
     expenses: list[Expense]
     has_more: bool
-    average: MonthlyAverage | None = None
+    stats: MonthStats | None = None
 
 
 @dataclass(frozen=True)
@@ -301,7 +302,7 @@ class AppController:
             budget=env.repo.budget_status(mes),
             expenses=expenses[:limit],
             has_more=len(expenses) > limit,
-            average=env.repo.monthly_average(current_month()),
+            stats=env.repo.month_stats(mes, date.today()),
         )
 
     # ------------------------------------------------- fuera del presupuesto

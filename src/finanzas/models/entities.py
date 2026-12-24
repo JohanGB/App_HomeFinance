@@ -120,6 +120,36 @@ class MonthlyAverage:
 
 
 @dataclass(frozen=True)
+class MonthStats:
+    """Resumen de un solo mes. En el mes en curso llega hasta hoy."""
+
+    mes: str
+    dias: int                    # días transcurridos: todos si el mes ya cerró
+    total_cent: int
+    transacciones: int
+    en_curso: bool = False
+    anterior_cent: int | None = None   # mismos días del mes anterior; None si no es comparable
+    mayor_cent: int = 0
+    mayor_lugar: str = ""
+    mayor_fecha: str = ""
+
+    @property
+    def diario_cent(self) -> int:
+        return round(self.total_cent / self.dias / 100) * 100 if self.dias else 0
+
+    @property
+    def por_compra_cent(self) -> int:
+        return round(self.total_cent / self.transacciones / 100) * 100 if self.transacciones else 0
+
+    @property
+    def cambio_pct(self) -> float | None:
+        """Diferencia con el mes anterior. Positivo: se gastó más."""
+        if not self.anterior_cent:
+            return None
+        return 100 * (self.total_cent - self.anterior_cent) / self.anterior_cent
+
+
+@dataclass(frozen=True)
 class OffBudgetInput:
     """Gasto que no cuenta en el presupuesto. `persona` solo aplica a los extras."""
 

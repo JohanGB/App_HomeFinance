@@ -193,6 +193,38 @@ def average_text(average) -> tuple[str, str]:
             f"{months[0].upper()}{months[1:]}, sin contar el actual.")
 
 
+def daily_average(stats) -> tuple[str, str]:
+    """(valor, detalle) del promedio por día del mes elegido. No mezcla otros meses."""
+    month = month_label(stats.mes)
+    if not stats.transacciones:
+        return "Sin gastos", month
+    days = f"{stats.dias} día{'s' if stats.dias != 1 else ''}"
+    until = ", hasta hoy" if stats.en_curso else ""
+    return (format_money(stats.diario_cent),
+            f"{month}{until}: {format_money(stats.total_cent)} en {days}")
+
+
+def stats_tiles(stats) -> list[tuple[str, str, str]]:
+    """(título, valor, detalle) de cada dato del mes, a partir de `MonthStats`."""
+    if not stats.transacciones:
+        return []
+    count = f"{stats.transacciones} gasto{'s' if stats.transacciones != 1 else ''}"
+    previous = MONTHS[int(shift_month(stats.mes, -1)[5:7]) - 1].lower()
+    change = stats.cambio_pct
+    if change is None:
+        compared = ("Sin comparar", f"Faltan datos de {previous}")
+    else:
+        rounded = round(change)
+        value = "Igual" if rounded == 0 else f"{abs(rounded)} % {'más' if rounded > 0 else 'menos'}"
+        compared = (value, f"Que en {previous}" + (", mismos días" if stats.en_curso else ""))
+    return [
+        ("Por compra", format_money(stats.por_compra_cent), f"En {count}"),
+        ("Frente al mes anterior", *compared),
+        ("Compra más alta", format_money(stats.mayor_cent),
+         f"{stats.mayor_lugar} · {format_when(stats.mayor_fecha)}"),
+    ]
+
+
 def import_message(preview) -> str:
     """Texto de confirmación de una importación (`ImportSummary`)."""
     lines = [f"Entran {preview.nuevos} gastos por {format_money(preview.total_cent)}."]
