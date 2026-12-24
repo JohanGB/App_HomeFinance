@@ -49,6 +49,7 @@ class FinanzasApp:
         )
         self.month_text = ft.Text(weight=ft.FontWeight.W_600, size=16)
         self.budget_box = ft.Column(spacing=8)
+        self.stats_box = ft.Column(spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.view, self.scope = "dia", "mes"
         self.chart_box = ft.Container(height=230)
         self.analysis_title = ft.Text(size=12, color=ft.Colors.ON_SURFACE_VARIANT)
@@ -306,6 +307,7 @@ class FinanzasApp:
             return
         self.section_box.controls = [
             self.card(self.budget_box),
+            self.card(self.stats_box),
             self.card(ft.Column(
                 [
                     ft.Text("Análisis", weight=ft.FontWeight.W_600),
@@ -360,7 +362,8 @@ class FinanzasApp:
                 or board.mes != self.mes or self.section != PRESUPUESTO):
             return  # llegó tarde: el usuario ya cambió de entorno, de mes o de sección
         self.month_text.value = fmt.month_label(self.mes)
-        self.render_budget(board.budget, board.average)
+        self.render_budget(board.budget)
+        self.render_stats(board.stats)
         self.render_list(board.expenses)
         self.more_button.visible = board.has_more
         self.update_status_icons()
@@ -394,8 +397,50 @@ class FinanzasApp:
         return ft.Column([ft.Text(value), ft.Text(detail, size=12, color=ft.Colors.ON_SURFACE_VARIANT)],
                          spacing=0)
 
-    def render_budget(self, status, average) -> None:
-        average_line = self.average_line(average)
+    def render_stats(self, stats) -> None:
+        """Todo es del mes elegido: arriba, su promedio por día; abajo, los demás datos."""
+        on_hero, muted = ft.Colors.ON_PRIMARY_CONTAINER, ft.Colors.ON_SURFACE_VARIANT
+        value, detail = fmt.daily_average(stats)
+        hero = ft.Container(
+            ft.Column(
+                [
+                    ft.Row([ft.Icon(ft.Icons.INSIGHTS, size=18, color=on_hero),
+                            ft.Text("Promedio por día", color=on_hero)], spacing=8),
+                    ft.Text(value, size=28, weight=ft.FontWeight.BOLD, color=on_hero),
+                    ft.Text(detail, size=12, color=on_hero),
+                ],
+                spacing=4,
+            ),
+            bgcolor=ft.Colors.PRIMARY_CONTAINER, border_radius=12, padding=16,
+        )
+
+        def tile(icon, title: str, value: str, note: str) -> ft.Control:
+            return ft.Container(
+                ft.Column(
+                    [
+                        ft.Icon(icon, size=18, color=ft.Colors.PRIMARY),
+                        ft.Text(title, size=12, color=muted),
+                        ft.Text(value, size=17, weight=ft.FontWeight.W_600, max_lines=1,
+                                overflow=ft.TextOverflow.ELLIPSIS),
+                        ft.Text(note, size=11, color=muted, max_lines=2,
+                                overflow=ft.TextOverflow.ELLIPSIS),
+                    ],
+                    spacing=2,
+                ),
+                bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST, border_radius=12, padding=12, expand=True,
+            )
+
+        icons = [ft.Icons.SHOPPING_BAG, ft.Icons.COMPARE_ARROWS, ft.Icons.ARROW_UPWARD]
+        tiles = [tile(icon, *data) for icon, data in zip(icons, fmt.stats_tiles(stats))]
+        self.stats_box.controls = [
+            ft.Text("Estadísticas", weight=ft.FontWeight.W_600),
+            hero,
+            *(ft.Row(tiles[i:i + 2], spacing=8, intrinsic_height=True,
+                     vertical_alignment=ft.CrossAxisAlignment.STRETCH)
+              for i in range(0, len(tiles), 2)),
+        ]
+
+    def render_budget(self, status) -> None:
         pct = status.porcentaje
         color = fmt.budget_color(pct)
         header = ft.Row(
@@ -409,7 +454,6 @@ class FinanzasApp:
                 header,
                 ft.Text(f"Gastado: {fmt.format_money(status.gastado_cent)}", size=20),
                 ft.Text("Sin presupuesto para este mes.", color=ft.Colors.ON_SURFACE_VARIANT),
-                average_line,
             ]
             return
         self.budget_box.controls = [
@@ -428,7 +472,6 @@ class FinanzasApp:
                     ft.Text(f"{pct:.0f} %", weight=ft.FontWeight.BOLD, color=color),
                 ]
             ),
-            average_line,
         ]
 
     # ---------------------------------------------------------------- análisis

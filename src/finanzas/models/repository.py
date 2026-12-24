@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import sqlite3
 import unicodedata
+from datetime import date, datetime, timedelta
 from typing import Sequence
 
 from .database import Database, WriteAuthorization, now_local
@@ -14,6 +15,7 @@ from .entities import (
     ExpenseInput,
     Item,
     MonthlyAverage,
+    MonthStats,
     ScatterPoint,
     Total,
     ValidationError,
@@ -109,6 +111,14 @@ SELECT SUM(total_cent) AS total_cent, COUNT(DISTINCT substr(ocurrido_en, 1, 7)) 
  WHERE ocurrido_en >= :desde AND ocurrido_en < :hasta
 """
 
+# Si los registros empiezan más tarde que este día, ese mes está a medias y compararlo engaña.
+FIRST_DAY_TO_COMPARE = 7
+
+_COUNT_SQL = (
+    "SELECT COALESCE(SUM(total_cent), 0) AS total_cent, COUNT(*) AS transacciones FROM gasto "
+    "WHERE ocurrido_en >= :desde AND ocurrido_en < :hasta"
+)
+
 # Totales diarios y mensuales: agrupan por un trozo de la fecha del índice.
 _DAILY_SQL = """
 SELECT CAST(substr(ocurrido_en, 9, 2) AS INTEGER) AS clave,
@@ -171,6 +181,39 @@ class Repository:
         with self.db.read() as conn:
             row = conn.execute(_AVERAGE_SQL, closed_months_range(mes_actual)).fetchone()
         return average_of(row["total_cent"], row["meses"])
+
+    def month_stats(self, mes: str, hoy: date) -> MonthStats:
+        """Estadísticas del mes elegido. Si está en curso, solo hasta `hoy`.
+
+        El mes anterior se corta en el mismo día: comparar 10 días con un mes completo
+        siempre daría que se gastó menos.
+        """
+        start, end = (datetime.fromisoformat(v) for v in month_range(mes).values())
+        tomorrow = datetime(hoy.year, hoy.month, hoy.day) + timedelta(days=1)
+        cut = max(start, min(end, tomorrow))
+        days = (cut - start).days
+        previous = (start - timedelta(days=1)).replace(day=1)
+        previous_cut = start if cut == end else min(start, previous + timedelta(days=days))
+        bounds = {"desde": start.isoformat(), "hasta": cut.isoformat()}
+        with self.db.read() as conn:
+            row = conn.execute(_COUNT_SQL, bounds).fetchone()
+            before = conn.execute(_COUNT_SQL, {
+                "desde": previous.isoformat(), "hasta": previous_cut.isoformat()}).fetchone()
+            first = conn.execute("SELECT MIN(ocurrido_en) FROM gasto").fetchone()[0]
+            top = conn.execute(
+                _SELECT_EXPENSE + "WHERE g.ocurrido_en >= :desde AND g.ocurrido_en < :hasta "
+                "ORDER BY g.total_cent DESC, g.ocurrido_en DESC, g.id DESC LIMIT 1", bounds,
+            ).fetchone()
+        comparable = before["total_cent"] > 0 and first < (
+            previous + timedelta(days=FIRST_DAY_TO_COMPARE)).isoformat()
+        return MonthStats(
+            mes, days, row["total_cent"], row["transacciones"],
+            en_curso=start < tomorrow <= end and cut != end,
+            anterior_cent=before["total_cent"] if comparable else None,
+            mayor_cent=top["total_cent"] if top else 0,
+            mayor_lugar=top["lugar"] if top else "",
+            mayor_fecha=top["ocurrido_en"] if top else "",
+        )
 
     def scatter_points(self, mes: str) -> list[ScatterPoint]:
         with self.db.read() as conn:

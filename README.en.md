@@ -17,9 +17,10 @@ not been installed on one yet.
 
 ## Three sections
 
-- **Budget:** everyday expenses, their analysis and the **monthly average** (last 12 closed months, counting
-  only months with expenses).
-- **Utilities:** household bills with month, year and average totals. Not counted in the budget.
+- **Budget:** everyday expenses, and their analysis.
+- **Statistics card:** for the selected month only: average spend per day, spend per purchase,
+  change against the previous month (same days if the month is in progress) and largest purchase.
+- **Utilities:** household bills with month, year and average totals (last 12 closed months with bills). Not counted in the budget.
 - **Extras:** one-off expenses with an optional person, picked from a drop-down once there are records.
   Not counted in the budget.
 
@@ -77,7 +78,7 @@ pip install -e ".[dev]"
 python src/main.py           # or double-click MyCents.bat
 flet build apk               # Android build
 python tools/demo_web.py     # UI preview without Google, at http://127.0.0.1:8550
-pytest                       # 236 tests
+pytest                       # 245 tests
 ```
 
 Google Drive setup requires two OAuth clients (desktop + TV/limited-input) placed in `src/secrets/`

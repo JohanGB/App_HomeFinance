@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mycents"
-version = "0.4.0"
+version = "0.4.1"
 description = "MyCents: finanzas personales local-first en SQLite con sincronización selectiva a Google Drive"
 requires-python = ">=3.10"
 # `flet build apk` instala exactamente esta lista dentro del APK.
